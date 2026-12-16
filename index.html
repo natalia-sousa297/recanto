@@ -344,6 +344,7 @@ img{max-width:100%}
       <div class="quote" id="quote"></div>
       <div class="sync" id="sync" role="status" aria-live="polite"><i class="dot" style="background:var(--soft)"></i><span class="txt">Conectando…</span></div>
       <button class="theme-btn" id="installBtn" type="button" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Instalar app</span></button>
+      <button class="theme-btn" id="histBtn" type="button" aria-label="Histórico e cópias"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg><span>Histórico</span></button>
       <button class="theme-btn" id="themeBtn" type="button" aria-label="Alternar tema">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>Tema</span>
       </button>
@@ -549,7 +550,7 @@ const cloud={uid:null,ready:false,busy:false,dirty:false,timer:null,versao:0,bas
       let data=await this.fetchRow();
       if(!data){const ins=await sb.from('recanto_dados').insert({id:this.uid,user_id:this.uid,dados:S}).select('dados,versao').single();if(ins.error)throw ins.error;data=ins.data}
       this.ready=true;this.lastPull=Date.now();
-      if(data.dados&&data.dados.tasks){this.versao=data.versao;this.base=JSON.stringify(data.dados);S=JSON.parse(this.base);this.cache();render();this.okMsg()}
+      if(data.dados&&data.dados.tasks){guardarCopiaLocal(S,data.dados);this.versao=data.versao;this.base=JSON.stringify(data.dados);S=JSON.parse(this.base);this.cache();render();this.okMsg()}
       else{this.versao=data.versao;this.base=JSON.stringify(data.dados||{});this.dirty=true;this.flush()}
       this.listen();
     }catch(e){this.status('err','Não deu para carregar da nuvem.',{label:'Tentar de novo',fn:()=>this.load()})}
@@ -1133,6 +1134,35 @@ function pushPanel(){
 }
 Object.assign(ACT_EXTRA,{pushon:()=>{pushAtivar();return 'skip'},pushoff:()=>{pushDesativar();return 'skip'},pushteste:()=>{pushTeste();return 'skip'}});
 
+/* ================= histórico e cópias ================= */
+function resumo(d){const n=k=>Array.isArray(d?.[k])?d[k].length:0;return `${n('tasks')} tarefas · ${n('posts')} posts · ${n('notes')} notas · ${n('habits')} hábitos · ${n('events')} compromissos`}
+function guardarCopiaLocal(local,remoto){
+  try{
+    if(!local||!local.tasks)return;
+    const a=JSON.stringify(local),b=JSON.stringify(remoto);if(a===b)return;
+    const lista=JSON.parse(localStorage.getItem('ritmo.copias')||'[]');
+    if(lista.length&&JSON.stringify(lista[0].dados)===a)return;
+    lista.unshift({em:new Date().toISOString(),dados:local});
+    localStorage.setItem('ritmo.copias',JSON.stringify(lista.slice(0,6)));
+  }catch(e){}
+}
+async function abrirHistorico(){
+  const L=$('#layer');
+  let locais=[];try{locais=JSON.parse(localStorage.getItem('ritmo.copias')||'[]')}catch(e){}
+  L.innerHTML=`<div class="overlay" id="ov"><div class="modal" style="width:min(560px,100%)"><h2>Histórico e cópias</h2><p class="gc-p">Versões anteriores dos seus dados. Restaurar uma versão substitui o que está na nuvem (a versão atual também fica guardada aqui).</p><div id="histList" class="rows"><div class="empty">Carregando…</div></div><div class="modal-actions"><span style="flex:1"></span><button class="btn" id="histClose">Fechar</button></div></div></div>`;
+  const close=()=>{L.innerHTML=''};$('#histClose').onclick=close;$('#ov').addEventListener('mousedown',e=>{if(e.target.id==='ov')close()});
+  let nuvem=[];
+  if(sb&&cloud.uid){const {data}=await sb.from('recanto_historico').select('id,versao,dados,salvo_em').order('salvo_em',{ascending:false}).limit(40);nuvem=data||[]}
+  const itens=[...nuvem.map(h=>({origem:'Nuvem',em:h.salvo_em,dados:h.dados})),...locais.map(c=>({origem:'Este aparelho',em:c.em,dados:c.dados}))].sort((a,b)=>b.em.localeCompare(a.em));
+  window.__hist=itens;
+  const fmt=x=>{const d=new Date(x);return `${d.getDate()} de ${MES[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+  $('#histList').innerHTML=itens.map((h,i)=>`<div class="row"><div class="t"><b>${fmt(h.em)} <span class="chip st" style="margin-left:4px">${h.origem}</span></b><span>${resumo(h.dados)}${h.dados.accounts?.length?' · '+h.dados.accounts.length+' perfis':''}</span></div><button class="btn sm" data-hist="${i}">Restaurar</button></div>`).join('')||'<div class="empty">Ainda não há versões guardadas. A partir de agora, cada mudança importante fica registrada aqui.</div>';
+  $('#histList').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>{
+    if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Toque de novo para confirmar';return}
+    const h=window.__hist[+b.dataset.hist];S=JSON.parse(JSON.stringify(h.dados));normalize();close();render();save();toast('Versão restaurada');
+  });
+}
+
 /* ================= navegação ================= */
 const NAV=[['inicio','Início','home'],['tarefas','Tarefas','tasks'],['habitos','Hábitos','habit'],['cerebro','Segundo cérebro','brain'],['noticias','Notícias','news'],['agenda','Agenda','cal'],['conteudo','Conteúdo','content']];
 const QUOTES=['Um dia de cada vez.','Feito é melhor que perfeito.','Pequenos passos, todo dia.','Cuide do básico e o resto acompanha.'];
@@ -1213,6 +1243,7 @@ function bindDrag(){
 })();
 $('#quote').textContent=QUOTES[TODAY.getDate()%QUOTES.length];
 render();lastRoute=ui.route;scrollToday();
+$('#histBtn').onclick=()=>abrirHistorico();
 /* app instalável */
 let installEvt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('#installBtn').hidden=false});

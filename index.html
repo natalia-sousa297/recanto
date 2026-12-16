@@ -577,7 +577,7 @@ const cloud={uid:null,ready:false,busy:false,dirty:false,timer:null,versao:0,bas
       const sent=JSON.stringify(S);
       const {data,error}=await sb.from('recanto_dados').update({dados:JSON.parse(sent)}).eq('user_id',this.uid).eq('versao',this.versao).select('versao');
       if(error)throw error;
-      if(data&&data.length){this.versao=data[0].versao;this.base=sent;this.cache();this.okMsg()}
+      if(data&&data.length){this.versao=data[0].versao;this.base=sent;this.cache();this.okMsg();setTimeout(pushLembretes,800)}
       else{ // outro aparelho salvou antes: junta e tenta de novo
         const row=await this.fetchRow();
         S=merge3(JSON.parse(this.base),S,row.dados);this.base=JSON.stringify(row.dados);this.versao=row.versao;
@@ -680,12 +680,15 @@ function postForm(id,preset={}){
     {id:'time',label:'Horário',type:'time',value:v('time'),half:true},
     {id:'status',label:'Status',type:'select',options:POST_STATUS,value:v('status','ideia'),half:true},
     {id:'reach',label:'Alcance (depois de publicar)',type:'number',value:v('reach')||'',half:true},
+    {id:'lembPostar',label:'🔔 Lembrete de postar',type:'select',options:[['','Sem lembrete'],['0','Na hora'],['15','15 min antes'],['30','30 min antes'],['60','1 hora antes'],['120','2 horas antes']],value:p?(p.lembPostar??''):'15',half:true},
+    {id:'lembVideo',label:'🎬 Lembrete de gravar o vídeo',type:'select',options:[['','Sem lembrete'],['0','No dia do post'],['1','1 dia antes'],['2','2 dias antes'],['3','3 dias antes'],['5','5 dias antes'],['7','1 semana antes']],value:p?(p.lembVideo??''):'1',half:true},
+    {id:'lembVideoHora',label:'Horário do lembrete de gravar',type:'time',value:p?(p.lembVideoHora||'09:00'):'09:00',half:true,help:'Os lembretes chegam como notificação nos aparelhos onde você ativou (veja em Conteúdo → Lembretes no celular). O de postar usa o horário do post; sem horário, considera 10:00.'},
     {id:'caption',label:'Legenda',type:'textarea',value:v('caption'),placeholder:'Escreva a legenda do post…'},
     {id:'hashtags',label:'Hashtags',value:v('hashtags'),placeholder:'#nutricaoesportiva #treino'},
     {id:'link',label:'Link de referência',value:v('link'),placeholder:'https://…'},
     {id:'notes',label:'Anotações (roteiro, ideias de imagem, CTA…)',type:'textarea',value:v('notes')}
   ],d=>{
-    const obj={title:d.title,account:d.account,format:d.format,date:d.date,time:d.time,status:d.status,reach:+String(d.reach).replace(',','.')||0,caption:d.caption,hashtags:d.hashtags,link:/^https:\/\//.test(d.link)?d.link:'',notes:d.notes,platform:'Instagram'};
+    const obj={lembPostar:d.lembPostar,lembVideo:d.lembVideo,lembVideoHora:d.lembVideoHora||'09:00',title:d.title,account:d.account,format:d.format,date:d.date,time:d.time,status:d.status,reach:+String(d.reach).replace(',','.')||0,caption:d.caption,hashtags:d.hashtags,link:/^https:\/\//.test(d.link)?d.link:'',notes:d.notes,platform:'Instagram'};
     const cur=id&&find('posts',id);
     if(cur)Object.assign(cur,obj);else S.posts.push({id:uid(),...obj});
     toast(cur?'Post atualizado':(obj.date?'Post agendado no calendário':'Ideia guardada'));
@@ -917,7 +920,7 @@ V.conteudo=()=>{
     cells+=`<div class="ccell ${d.getMonth()!==base.getMonth()?'out':''} ${k===T?'today':''} ${k===ui.ctSel?'sel':''}" data-act="ctsel" data-d="${k}" data-pdrop="${k}" role="button" tabindex="0" aria-label="${fmtDay(k)}: ${ps.length} post${ps.length===1?'':'s'}"><span class="n">${d.getDate()}</span>${ps.slice(0,4).map(p=>`<button class="pchip st-${p.status}" data-act="pedit" data-id="${p.id}" draggable="true" data-pdrag="${p.id}" style="--c:${accColor(p.account)}" title="${esc((accOf(p.account)?.handle||'')+' · '+p.format+' · '+p.title)}"><b>${ST_SYM[p.status]||''}</b>${p.time?p.time+' ':''}${esc(p.title)}</button>`).join('')}${ps.length>4?`<span class="more">+${ps.length-4}</span>`:''}</div>`}
   const undated=posts.filter(p=>!p.date);
   const upcoming=posts.filter(p=>p.date>=T&&p.status!=='publicado').sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''))).slice(0,6);
-  const row=p=>`<div class="row prow" data-act="pedit" data-id="${p.id}" role="button" tabindex="0" ${p.date?'':`draggable="true" data-pdrag="${p.id}"`}><i class="dot" style="background:${accColor(p.account)}"></i><div class="t"><b>${esc(p.title)}</b><span>${esc(accOf(p.account)?.handle||'sem perfil')} · ${esc(p.format)}${p.date?' · '+fmtDay(p.date)+(p.time?' '+p.time:''):''}${p.caption?' · legenda ✓':''}</span></div><span class="chip st ${p.status}">${ST_SYM[p.status]} ${POST_STATUS.find(x=>x[0]===p.status)?.[1]||p.status}</span></div>`;
+  const row=p=>`<div class="row prow" data-act="pedit" data-id="${p.id}" role="button" tabindex="0" ${p.date?'':`draggable="true" data-pdrag="${p.id}"`}><i class="dot" style="background:${accColor(p.account)}"></i><div class="t"><b>${esc(p.title)}</b><span>${esc(accOf(p.account)?.handle||'sem perfil')} · ${esc(p.format)}${p.date?' · '+fmtDay(p.date)+(p.time?' '+p.time:''):''}${p.caption?' · legenda ✓':''}${p.date&&(p.lembPostar||p.lembVideo)?' · 🔔':''}</span></div><span class="chip st ${p.status}">${ST_SYM[p.status]} ${POST_STATUS.find(x=>x[0]===p.status)?.[1]||p.status}</span></div>`;
   const title=`${MES[base.getMonth()][0].toUpperCase()+MES[base.getMonth()].slice(1)} de ${base.getFullYear()}`;
   const list=[...posts].sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999'));
   return head('Conteúdo','Conteúdo','planejar, publicar, medir',`<button class="btn dark" data-act="pnew">${ico('plus')} Novo post</button>`)+
@@ -933,6 +936,7 @@ V.conteudo=()=>{
       ${(()=>{const k=ui.ctSel;const ps=posts.filter(p=>p.date===k).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));const d=parse(k);
         return `<div class="panel" id="daypanel"><div class="panel-h"><h2>${k===T?'Hoje':DOW[d.getDay()]+', '+fmtDay(k)}</h2><button class="btn sm dark" data-act="pnewday" data-d="${k}">${ico('plus')} Post neste dia</button></div><div class="rows">${ps.map(row).join('')||'<div class="empty">Nenhum post neste dia.</div>'}</div></div>`})()}
       <div class="panel" data-pdrop=""><div class="panel-h"><h2>Ideias sem data</h2><span class="mono" style="color:var(--soft)">${undated.length}</span></div><div class="rows">${undated.map(row).join('')||'<div class="empty">Sem ideias soltas. Guarde notícias ou crie um post sem data.</div>'}</div></div>
+      ${pushPanel()}
       <div class="panel"><div class="panel-h"><h2>Próximos posts</h2></div><div class="rows">${upcoming.map(row).join('')||'<div class="empty">Nada agendado.</div>'}</div></div>
     </div>
   </div>
@@ -1079,6 +1083,56 @@ Object.assign(ACT_EXTRA,{
   inspreload:()=>{loadInsp(G.inspTab,true);return 'skip'}
 });
 
+/* ================= notificações (lembretes no celular) ================= */
+const VAPID='BGRJLyTTZGyA30-8C5fQ_3FQASB5I5kG-6LOuwhPSc7YEok6nsiHtaeVh-3OT3uWzD5L_RyjrqXjcqba20-fCOA';
+const P={estado:'?',lembretes:[],carregando:false,msg:''};
+const pushSuportado=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&location.protocol==='https:';
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4);const b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function pushEstado(){
+  if(!pushSuportado()){P.estado='sem-suporte';return}
+  if(Notification.permission==='denied'){P.estado='bloqueado';return}
+  try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();P.estado=sub?'ativo':'inativo'}catch(e){P.estado='inativo'}
+}
+async function pushLembretes(){
+  if(!sb||!cloud.uid)return;
+  const {data}=await sb.from('recanto_lembretes').select('titulo,corpo,quando').eq('enviado',false).gt('quando',new Date().toISOString()).order('quando').limit(6);
+  P.lembretes=data||[];refreshIf('conteudo');
+}
+async function pushAtivar(){
+  P.msg='';
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){P.estado=perm==='denied'?'bloqueado':'inativo';P.msg=perm==='denied'?'As notificações foram bloqueadas. Libere nas configurações do site (cadeado ao lado do endereço → Notificações).':'Você não permitiu as notificações.';render();return}
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});
+    const j=sub.toJSON();
+    const {error}=await sb.from('recanto_push').upsert({user_id:cloud.uid,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,aparelho:/Android|iPhone|iPad/i.test(navigator.userAgent)?'celular':'computador'},{onConflict:'endpoint'});
+    if(error)throw error;
+    P.estado='ativo';toast('Notificações ativadas neste aparelho');render();pushTeste();
+  }catch(e){P.msg='Não deu para ativar: '+(e.message||e);render()}
+}
+async function pushDesativar(){
+  try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();if(sub){await sb.from('recanto_push').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}}catch(e){}
+  P.estado='inativo';toast('Notificações desativadas neste aparelho');render();
+}
+async function pushTeste(){
+  const {data,error}=await sb.functions.invoke('enviar-lembretes',{body:{teste:true}});
+  if(error||!data){toast('Não deu para enviar o teste');return}
+  toast(data.enviados?'Teste enviado: veja a notificação':'Nenhum aparelho recebeu. Ative de novo.');
+}
+function pushPanel(){
+  const st=P.estado;
+  const fmtQ=q=>{const d=new Date(q);const k=iso(d);return `${k===T?'Hoje':k===iso(addDays(TODAY,1))?'Amanhã':fmtDay(k)} às ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+  const corpo=st==='ativo'?`<p class="gc-p" style="color:var(--ok)">✓ Ativadas neste aparelho.</p><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="pushteste">Enviar teste</button><button class="btn sm" data-act="pushoff">Desativar aqui</button></div>`:
+    st==='sem-suporte'?`<p class="gc-p">Para receber notificações, abra o Ritmo pelo <b>app instalado</b> ou pelo Chrome no celular.</p>`:
+    st==='bloqueado'?`<p class="gc-p" style="color:var(--bad)">As notificações estão bloqueadas neste aparelho. Libere em Configurações do Chrome → Configurações do site → Notificações, ou segure o ícone do app → Informações do app → Notificações.</p>`:
+    `<p class="gc-p">Receba no celular o aviso na hora de postar e o lembrete de gravar o vídeo, mesmo com o app fechado.</p><button class="btn dark sm" data-act="pushon">🔔 Ativar notificações neste aparelho</button>`;
+  return `<div class="panel"><div class="panel-h"><h2>Lembretes no celular</h2></div>${corpo}${P.msg?`<p class="gc-p" style="color:var(--bad);margin-top:8px">${esc(P.msg)}</p>`:''}
+  <div class="rows" style="margin-top:10px">${P.lembretes.map(l=>`<div class="row"><span style="font-size:15px">${l.titulo.startsWith('Gravar')?'🎬':'🔔'}</span><div class="t"><b>${esc(l.titulo)}</b><span>${fmtQ(l.quando)}${l.corpo?' · '+esc(l.corpo):''}</span></div></div>`).join('')||'<div class="empty" style="font-size:13px">Nenhum lembrete marcado. Ao criar um post com data, escolha os lembretes.</div>'}</div></div>`;
+}
+Object.assign(ACT_EXTRA,{pushon:()=>{pushAtivar();return 'skip'},pushoff:()=>{pushDesativar();return 'skip'},pushteste:()=>{pushTeste();return 'skip'}});
+
 /* ================= navegação ================= */
 const NAV=[['inicio','Início','home'],['tarefas','Tarefas','tasks'],['habitos','Hábitos','habit'],['cerebro','Segundo cérebro','brain'],['noticias','Notícias','news'],['agenda','Agenda','cal'],['conteudo','Conteúdo','content']];
 const QUOTES=['Um dia de cada vez.','Feito é melhor que perfeito.','Pequenos passos, todo dia.','Cuide do básico e o resto acompanha.'];
@@ -1095,7 +1149,7 @@ function render(){
   if(ui.route==='conteudo')bindPostDrag();
 }
 let lastRoute='';
-window.addEventListener('hashchange',()=>{if(location.hash==='#noticias')loadNews(G.topic);if(location.hash==='#conteudo')loadInsp(G.inspTab);render();if(ui.route!==lastRoute){window.scrollTo(0,0);lastRoute=ui.route;scrollToday()}});
+window.addEventListener('hashchange',()=>{if(location.hash==='#noticias')loadNews(G.topic);if(location.hash==='#conteudo'){loadInsp(G.inspTab);pushLembretes()}render();if(ui.route!==lastRoute){window.scrollTo(0,0);lastRoute=ui.route;scrollToday()}});
 function scrollToday(){if(ui.route==='tarefas'){const c=$('#todaycol'),w=$('#week');if(c&&w)w.scrollLeft=c.offsetLeft-w.offsetLeft-8}}
 
 /* ================= ações ================= */
@@ -1171,7 +1225,7 @@ $('#gUp').addEventListener('click',()=>authSubmit('up'));
 if(!sb){showLogin('Não foi possível carregar o Supabase. Verifique a internet e recarregue a página.')}
 else sb.auth.onAuthStateChange((ev,session)=>{
   const uid=session?.user?.id||null;
-  if(uid&&uid!==cloud.uid){cloud.uid=uid;cloud.ready=false;$('#gate').hidden=true;cloud.load();loadNews('destaques');loadGcal();if(ui.route==='conteudo')loadInsp(G.inspTab);if(ui.route==='noticias')loadNews(G.topic)}
+  if(uid&&uid!==cloud.uid){cloud.uid=uid;cloud.ready=false;$('#gate').hidden=true;cloud.load();loadNews('destaques');loadGcal();pushEstado().then(()=>refreshIf('conteudo'));pushLembretes();if(ui.route==='conteudo')loadInsp(G.inspTab);if(ui.route==='noticias')loadNews(G.topic)}
   else if(!uid){if(cloud.chan){sb.removeChannel(cloud.chan);cloud.chan=null}cloud.uid=null;cloud.ready=false;cloud.versao=0;cloud.base=null;G.news={};G.newsAt={};G.gcal={conectado:null,eventos:[],erro:'',at:null,loading:false};try{localStorage.removeItem('recanto.extras')}catch(e){}showLogin();}
 });
 
